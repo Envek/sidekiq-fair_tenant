@@ -30,6 +30,65 @@ RSpec.describe Sidekiq::FairTenant do
     end
   end
 
+  context "when job is pushed again after being serialized to JSON" do
+    # Same as Sidekiq does for jobs from retry and scheduled sets
+    def push_again(payload)
+      Sidekiq::Client.push(Sidekiq.load_json(Sidekiq.dump_json(payload)))
+    end
+
+    let(:payload) do
+      {
+        "class" => "SampleThrottledJob", "queue" => "whatever", "args" => [], "fair_tenant" => "foo",
+        "fair_tenant_queues" => [{ "queue" => "whatever_supaslow", "threshold" => 1, "per" => per }]
+      }
+    end
+
+    it "stores durations in ISO 8601 format without changing options of the job class" do
+      SampleThrottledJob.set(fair_tenant: :foo).perform_async
+
+      rules = SampleThrottledJob.jobs.last["fair_tenant_queues"]
+      expect(rules.map { |rule| rule["per"] || rule[:per] }).to eq(%w[P1D PT1H])
+
+      rules = SampleThrottledJob.get_sidekiq_options["fair_tenant_queues"]
+      expect(rules.map { |rule| rule[:per] }).to all(be_a(ActiveSupport::Duration))
+    end
+
+    it "stores durations for jobs that skip throttling at the first push" do
+      SampleThrottledJob.set(queue: :another, fair_tenant: :foo).perform_async
+
+      rules = SampleThrottledJob.jobs.last["fair_tenant_queues"]
+      expect(rules.map { |rule| rule["per"] || rule[:per] }).to eq(%w[P1D PT1H])
+    end
+
+    it "re-routes scheduled job when its time comes" do
+      SampleThrottledJob.set(fair_tenant: :foo).perform_in(10)
+      scheduled = SampleThrottledJob.jobs.last.reject { |key, _| key == "at" }
+      SampleThrottledJob.set(fair_tenant: :foo).perform_async
+      Sidekiq::Queues.clear_all # matcher ignores jobs with already seen ids
+
+      expect { push_again(scheduled) }.to enqueue_sidekiq_job.on("whatever_supaslow")
+    end
+
+    {
+      "ISO 8601 duration" => "PT1H",
+      "string with seconds from older versions" => "3600",
+      "string with fractional seconds from older versions" => "3600.0",
+      "number of seconds" => 3600
+    }.each do |description, value|
+      context "with time window as #{description}" do
+        let(:per) { value }
+
+        it "respects the time window" do
+          expect { push_again(payload) }.to enqueue_sidekiq_job.on("whatever")
+          expect { push_again(payload) }.to enqueue_sidekiq_job.on("whatever_supaslow")
+
+          travel 1.hour + 1.second
+          expect { push_again(payload) }.to enqueue_sidekiq_job.on("whatever")
+        end
+      end
+    end
+  end
+
   context "when another queue has been specified for a job at enqueue time" do
     subject(:enqueuer) { -> { SampleThrottledJob.set(queue: :another, fair_tenant: :foo).perform_async } }
 
