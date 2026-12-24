@@ -1,7 +1,12 @@
 # frozen_string_literal: true
 
+ENV["RAILS_ENV"] ||= "test"
+
 require "bundler/setup"
+require "logger" # Rails before 7.1 uses Logger without requiring it
+require "rails" # Load Rails before Sidekiq (as in real apps), so Sidekiq will load its Rails integration
 require "active_job"
+require "sidekiq"
 require "active_job/queue_adapters/sidekiq_adapter"
 require "active_support/core_ext/numeric/time"
 require "active_support/testing/time_helpers"
@@ -10,6 +15,7 @@ require "rspec-sidekiq"
 
 require "sidekiq/fair_tenant"
 
+require_relative "support/rails_app"
 require_relative "support/jobs"
 
 RSpec.configure do |config|

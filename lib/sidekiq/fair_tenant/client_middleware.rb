@@ -5,7 +5,7 @@ module Sidekiq
     # Client middleware re-routing jobs of overly active tenants to slower queues based on thresholds
     class ClientMiddleware
       # Re-routes job to the most appropriate queue, based on tenant's throttling rules
-      # rubocop:disable Metrics/MethodLength
+      # rubocop:disable-next Metrics/MethodLength
       def call(worker, job, queue, redis_pool)
         job_class = job_class(worker, job)
         arguments = job["wrapped"] ? job.dig("args", 0, "arguments") : job["args"]
@@ -24,7 +24,6 @@ module Sidekiq
 
         yield
       end
-      # rubocop:enable Metrics/MethodLength
 
       private
 

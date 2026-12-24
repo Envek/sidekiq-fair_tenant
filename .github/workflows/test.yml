@@ -18,13 +18,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - ruby: "4.0"
+            sidekiq: '8'
+            activejob: '8.1'
+            redis: '8'
+          - ruby: "3.4"
+            sidekiq: '8'
+            activejob: '8.0'
+            redis: '8'
           - ruby: "3.3"
             sidekiq: '7'
-            activejob: '7.1'
-            redis: '7.2'
+            activejob: '7.2'
+            redis: '7.4'
           - ruby: "3.2"
             sidekiq: '7'
-            activejob: '7.0'
+            activejob: '7.1'
             redis: '7.2'
           - ruby: "3.1"
             sidekiq: '6'
@@ -49,7 +57,7 @@ jobs:
       SIDEKIQ_VERSION: '${{ matrix.sidekiq }}'
       ACTIVEJOB_VERSION: '${{ matrix.activejob }}'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: ${{ matrix.ruby }}
