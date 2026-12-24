@@ -1,8 +1,5 @@
 # frozen_string_literal: true
 
-require "active_support"
-require "active_support/duration"
-
 module Sidekiq
   module FairTenant
     # Client middleware re-routing jobs of overly active tenants to slower queues based on thresholds
@@ -44,6 +41,7 @@ module Sidekiq
       # (on retry or when scheduled time comes) after it has been serialized to JSON and back.
       # Builds new rules, as original ones are shared between all jobs of the class.
       def serialize_durations(job)
+        return unless defined?(ActiveSupport::Duration)
         return if job["fair_tenant_queues"].blank?
 
         job["fair_tenant_queues"] = job["fair_tenant_queues"].map do |rule|
@@ -55,7 +53,7 @@ module Sidekiq
       # Jobs enqueued by versions up to 0.1.0 have durations stored as strings with number of seconds, like "60".
       def parse_window(value)
         return value unless value.is_a?(String)
-        return ActiveSupport::Duration.parse(value) if value.match?(/\A[-+]?P/)
+        return ActiveSupport::Duration.parse(value) if defined?(ActiveSupport::Duration) && value.match?(/\A[-+]?P/)
 
         Float(value)
       end
