@@ -1,14 +1,18 @@
 # frozen_string_literal: true
 
+require "active_support"
+require "active_support/duration"
+
 module Sidekiq
   module FairTenant
     # Client middleware re-routing jobs of overly active tenants to slower queues based on thresholds
     class ClientMiddleware
       # Re-routes job to the most appropriate queue, based on tenant's throttling rules
-      # rubocop:disable-next Metrics/MethodLength
+      # rubocop:disable-next Metrics/MethodLength, Metrics/AbcSize
       def call(worker, job, queue, redis_pool)
         job_class = job_class(worker, job)
         arguments = job["wrapped"] ? job.dig("args", 0, "arguments") : job["args"]
+        serialize_durations(job)
         return yield unless enabled?(job_class, job, queue)
 
         job["fair_tenant"] ||= tenant_id(job_class, job, arguments)
@@ -36,6 +40,26 @@ module Sidekiq
         true
       end
 
+      # Stores durations as ISO 8601 strings to be able to restore them when Sidekiq pushes the job again
+      # (on retry or when scheduled time comes) after it has been serialized to JSON and back.
+      # Builds new rules, as original ones are shared between all jobs of the class.
+      def serialize_durations(job)
+        return if job["fair_tenant_queues"].blank?
+
+        job["fair_tenant_queues"] = job["fair_tenant_queues"].map do |rule|
+          rule.transform_values { |value| value.is_a?(ActiveSupport::Duration) ? value.iso8601 : value }
+        end
+      end
+
+      # Restores time window from either ISO 8601 duration or number of seconds.
+      # Jobs enqueued by versions up to 0.1.0 have durations stored as strings with number of seconds, like "60".
+      def parse_window(value)
+        return value unless value.is_a?(String)
+        return ActiveSupport::Duration.parse(value) if value.match?(/\A[-+]?P/)
+
+        Float(value)
+      end
+
       # Writes job to sliding window sorted set
       def register_job(job_class, job, queue, redis)
         enqueues_key = enqueues_key(job_class, job, queue)
@@ -55,7 +79,7 @@ module Sidekiq
         matching_rules =
           job["fair_tenant_queues"].map(&:symbolize_keys).filter do |config|
             threshold = config[:threshold]
-            window_start = Time.now - (config[:per] || Sidekiq::FairTenant.max_throttling_window)
+            window_start = Time.now - (parse_window(config[:per]) || Sidekiq::FairTenant.max_throttling_window)
             threshold < redis.zcount(enqueues_key, window_start.to_i, Time.now.to_i)
           end
 
