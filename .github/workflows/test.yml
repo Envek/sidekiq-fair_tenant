@@ -18,6 +18,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - ruby: "4.1"
+            sidekiq: '8'
+            activejob: '8.1'
+            redis: '8'
           - ruby: "4.0"
             sidekiq: '8'
             activejob: '8.1'
