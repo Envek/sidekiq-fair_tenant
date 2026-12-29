@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "forwardable"
 require "sidekiq"
 
 require_relative "fair_tenant/version"

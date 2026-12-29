@@ -3,6 +3,7 @@
 ENV["RAILS_ENV"] ||= "test"
 
 require "bundler/setup"
+require "open3"
 require "logger" # Rails before 7.1 uses Logger without requiring it
 require "rails" # Load Rails before Sidekiq (as in real apps), so Sidekiq will load its Rails integration
 require "active_job"

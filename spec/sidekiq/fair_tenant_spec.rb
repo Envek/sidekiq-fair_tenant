@@ -139,4 +139,13 @@ RSpec.describe Sidekiq::FairTenant do
       expect { enqueuer.call }.to enqueue_sidekiq_job.on("another")
     end
   end
+
+  context "without ActiveSupport" do
+    it "re-routes jobs above threshold" do
+      output, status = Open3.capture2e(RbConfig.ruby, "-Ilib", "spec/support/standalone.rb")
+
+      expect(status).to be_success, output
+      expect(output).to include('[["default", 2], ["slow", 1]]')
+    end
+  end
 end

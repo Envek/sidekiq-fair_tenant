@@ -29,7 +29,7 @@ module Sidekiq
       private
 
       def enabled?(job_class, job, queue)
-        return false if job["fair_tenant_queues"].blank? # Not configured for throttling
+        return false if !job["fair_tenant_queues"] || job["fair_tenant_queues"].empty? # Not configured for throttling
 
         original_queue = original_queue(job_class, job, queue)
         return false if original_queue != job["queue"] # Someone already rerouted this job, nothing to do here
@@ -42,7 +42,7 @@ module Sidekiq
       # Builds new rules, as original ones are shared between all jobs of the class.
       def serialize_durations(job)
         return unless defined?(ActiveSupport::Duration)
-        return if job["fair_tenant_queues"].blank?
+        return unless job["fair_tenant_queues"]
 
         job["fair_tenant_queues"] = job["fair_tenant_queues"].map do |rule|
           rule.transform_values { |value| value.is_a?(ActiveSupport::Duration) ? value.iso8601 : value }
@@ -75,7 +75,7 @@ module Sidekiq
         enqueues_key = enqueues_key(job_class, job, queue)
 
         matching_rules =
-          job["fair_tenant_queues"].map(&:symbolize_keys).filter do |config|
+          job["fair_tenant_queues"].map { |rule| rule.transform_keys(&:to_sym) }.filter do |config|
             threshold = config[:threshold]
             window_start = Time.now - (parse_window(config[:per]) || Sidekiq::FairTenant.max_throttling_window)
             threshold < redis.zcount(enqueues_key, window_start.to_i, Time.now.to_i)
@@ -91,7 +91,6 @@ module Sidekiq
       def job_class(worker, job)
         job_class = job["wrapped"] || worker
         return job_class if job_class.is_a?(Class)
-        return job_class.constantize if job_class.respond_to?(:constantize)
 
         Object.const_get(job_class.to_s)
       end
